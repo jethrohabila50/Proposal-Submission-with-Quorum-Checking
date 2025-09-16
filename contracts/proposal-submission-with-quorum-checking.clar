@@ -8,6 +8,8 @@
 (define-constant ERR-QUORUM-NOT-MET (err u105))
 (define-constant ERR-PROPOSAL-ACTIVE (err u106))
 (define-constant ERR-INSUFFICIENT-STAKE (err u107))
+(define-constant ERR-NO-VOTE-TO-MODIFY (err u108))
+(define-constant ERR-SAME-VOTE (err u109))
 
 (define-data-var proposal-counter uint u0)
 (define-data-var min-proposal-stake uint u1000000)
@@ -199,6 +201,91 @@
               }))
           (ok true))
       ERR-PROPOSAL-NOT-FOUND)))
+
+(define-public (change-vote (proposal-id uint) (new-vote-for bool))
+  (let 
+    (
+      (voter-power (get-voting-power tx-sender))
+      (existing-vote (get-vote proposal-id tx-sender))
+    )
+    (asserts! (> voter-power u0) ERR-NOT-AUTHORIZED)
+    (asserts! (is-some existing-vote) ERR-NO-VOTE-TO-MODIFY)
+    (asserts! (is-proposal-active proposal-id) ERR-VOTING-ENDED)
+    
+    (let ((old-vote-data (unwrap-panic existing-vote)))
+      (asserts! (not (is-eq (get vote old-vote-data) new-vote-for)) ERR-SAME-VOTE)
+      
+      (match (get-proposal proposal-id)
+        proposal-data
+          (let 
+            (
+              (old-vote-for (get vote old-vote-data))
+              (vote-power (get voting-power old-vote-data))
+              (new-votes-for (if new-vote-for 
+                              (+ (get votes-for proposal-data) vote-power)
+                              (- (get votes-for proposal-data) vote-power)))
+              (new-votes-against (if new-vote-for 
+                                  (- (get votes-against proposal-data) vote-power)
+                                  (+ (get votes-against proposal-data) vote-power)))
+            )
+            (map-set votes 
+              {proposal-id: proposal-id, voter: tx-sender}
+              {vote: new-vote-for, voting-power: vote-power, block-height: stacks-block-height})
+            
+            (map-set proposals proposal-id
+              (merge proposal-data 
+                {
+                  votes-for: new-votes-for,
+                  votes-against: new-votes-against
+                }))
+            (ok true))
+        ERR-PROPOSAL-NOT-FOUND))))
+
+(define-public (withdraw-vote (proposal-id uint))
+  (let 
+    (
+      (voter-power (get-voting-power tx-sender))
+      (existing-vote (get-vote proposal-id tx-sender))
+    )
+    (asserts! (> voter-power u0) ERR-NOT-AUTHORIZED)
+    (asserts! (is-some existing-vote) ERR-NO-VOTE-TO-MODIFY)
+    (asserts! (is-proposal-active proposal-id) ERR-VOTING-ENDED)
+    
+    (let ((old-vote-data (unwrap-panic existing-vote)))
+      (match (get-proposal proposal-id)
+        proposal-data
+          (let 
+            (
+              (old-vote-for (get vote old-vote-data))
+              (vote-power (get voting-power old-vote-data))
+              (new-votes-for (if old-vote-for 
+                              (- (get votes-for proposal-data) vote-power)
+                              (get votes-for proposal-data)))
+              (new-votes-against (if old-vote-for 
+                                  (get votes-against proposal-data)
+                                  (- (get votes-against proposal-data) vote-power)))
+              (new-total-votes (- (get total-votes proposal-data) vote-power))
+            )
+            (map-delete votes {proposal-id: proposal-id, voter: tx-sender})
+            
+            (map-set proposals proposal-id
+              (merge proposal-data 
+                {
+                  votes-for: new-votes-for,
+                  votes-against: new-votes-against,
+                  total-votes: new-total-votes
+                }))
+            (ok true))
+        ERR-PROPOSAL-NOT-FOUND))))
+
+(define-read-only (has-voted (proposal-id uint) (voter principal))
+  (is-some (get-vote proposal-id voter)))
+
+(define-read-only (can-modify-vote (proposal-id uint) (voter principal))
+  (and 
+    (has-voted proposal-id voter)
+    (is-proposal-active proposal-id)
+    (> (get-voting-power voter) u0)))
 
 (define-public (finalize-proposal (proposal-id uint))
   (match (get-proposal proposal-id)

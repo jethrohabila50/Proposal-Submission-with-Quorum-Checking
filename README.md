@@ -5,7 +5,7 @@ A governance smart contract for decentralized proposal submission and voting wit
 ## 🚀 Features
 
 - 📝 **Proposal Submission**: Members can submit governance proposals with stake requirements
-- 🗳️ **Weighted Voting**: Vote on proposals with customizable voting power
+- 🗳️ **Flexible Voting**: Vote with customizable voting power, change votes, or withdraw during active periods
 - 🎯 **Quorum Enforcement**: Automatic quorum checking to ensure legitimate governance
 - ⚖️ **Approval Thresholds**: Configurable minimum approval percentages
 - 🔄 **Delegation**: Transfer voting power between members
@@ -60,6 +60,18 @@ A governance smart contract for decentralized proposal submission and voting wit
 
 ;; Vote AGAINST a proposal  
 (contract-call? .proposal-submission-with-quorum-checking vote-on-proposal u1 false)
+
+;; Change your vote (from FOR to AGAINST or vice versa)
+(contract-call? .proposal-submission-with-quorum-checking change-vote u1 false)
+
+;; Withdraw your vote completely
+(contract-call? .proposal-submission-with-quorum-checking withdraw-vote u1)
+
+;; Check if someone has voted
+(contract-call? .proposal-submission-with-quorum-checking has-voted u1 'SP1QK1AZ24R132C0D84EEQ8Y2JDAB4TF5ARB3B5YZ)
+
+;; Check if someone can modify their vote
+(contract-call? .proposal-submission-with-quorum-checking can-modify-vote u1 'SP1QK1AZ24R132C0D84EEQ8Y2JDAB4TF5ARB3B5YZ)
 
 ;; Check voting status
 (contract-call? .proposal-submission-with-quorum-checking get-vote u1 'SP1QK1AZ24R132C0D84EEQ8Y2JDAB4TF5ARB3B5YZ)
