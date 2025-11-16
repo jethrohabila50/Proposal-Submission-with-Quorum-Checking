@@ -52,6 +52,8 @@
 (define-constant ERR-INVALID-DELEGATION-PERIOD (err u111))
 (define-constant ERR-SELF-DELEGATION (err u112))
 
+(define-constant ERR-EMPTY-COMMENT (err u113))
+
 (define-read-only (get-proposal (proposal-id uint))
   (map-get? proposals proposal-id))
 
@@ -421,6 +423,33 @@
     delegation-data
       (< stacks-block-height (get expiry-block delegation-data))
     false))
+
+(define-map proposal-comment-counters
+  uint
+  uint)
+
+(define-map proposal-comments
+  {proposal-id: uint, index: uint}
+  {author: principal, content: (string-utf8 512), block-height: uint})
+
+(define-public (post-proposal-comment (proposal-id uint) (content (string-utf8 512)))
+  (let
+    (
+      (proposal (map-get? proposals proposal-id))
+      (count (default-to u0 (map-get? proposal-comment-counters proposal-id)))
+    )
+    (asserts! (is-some proposal) ERR-PROPOSAL-NOT-FOUND)
+    (asserts! (> (len content) u0) ERR-EMPTY-COMMENT)
+    (let ((index (+ count u1)))
+      (map-set proposal-comments {proposal-id: proposal-id, index: index} {author: tx-sender, content: content, block-height: stacks-block-height})
+      (map-set proposal-comment-counters proposal-id index)
+      (ok {proposal-id: proposal-id, index: index}))))
+
+(define-read-only (get-proposal-comment-count (proposal-id uint))
+  (default-to u0 (map-get? proposal-comment-counters proposal-id)))
+
+(define-read-only (get-proposal-comment (proposal-id uint) (index uint))
+  (map-get? proposal-comments {proposal-id: proposal-id, index: index}))
 
 (define-public (emergency-halt-proposal (proposal-id uint))
   (begin
