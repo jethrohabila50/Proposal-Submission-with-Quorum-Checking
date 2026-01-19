@@ -53,6 +53,10 @@
 (define-constant ERR-SELF-DELEGATION (err u112))
 
 (define-constant ERR-EMPTY-COMMENT (err u113))
+(define-constant ERR-TIMELOCK-ACTIVE (err u114))
+
+(define-data-var execution-delay uint u144)
+(define-map proposal-timelocks uint uint)
 
 (define-read-only (get-proposal (proposal-id uint))
   (map-get? proposals proposal-id))
@@ -313,14 +317,18 @@
         (let ((final-status (if (and has-quorum is-approved) "passed" "rejected")))
           (map-set proposals proposal-id
             (merge proposal-data {status: final-status}))
+          (if (is-eq final-status "passed")
+            (map-set proposal-timelocks proposal-id (+ stacks-block-height (var-get execution-delay)))
+            true)
           (ok final-status)))
     ERR-PROPOSAL-NOT-FOUND))
 
 (define-public (execute-proposal (proposal-id uint))
   (match (get-proposal proposal-id)
     proposal-data
-      (begin
+      (let ((timelock-end (default-to u0 (map-get? proposal-timelocks proposal-id))))
         (asserts! (is-eq (get status proposal-data) "passed") ERR-INVALID-VOTE)
+        (asserts! (>= stacks-block-height timelock-end) ERR-TIMELOCK-ACTIVE)
         (map-set proposals proposal-id
           (merge proposal-data {status: "executed"}))
         (ok true))
@@ -474,5 +482,17 @@
       required-quorum: (calculate-quorum-requirement eligible-voters),
       governance-params: (get-governance-parameters)
     }))
+
+(define-public (set-execution-delay (new-delay uint))
+  (begin
+    (asserts! (is-eq tx-sender contract-owner) ERR-NOT-AUTHORIZED)
+    (var-set execution-delay new-delay)
+    (ok true)))
+
+(define-read-only (get-execution-delay)
+  (var-get execution-delay))
+
+(define-read-only (get-proposal-timelock (proposal-id uint))
+  (map-get? proposal-timelocks proposal-id))
 
 (map-set member-voting-power contract-owner u10000)
