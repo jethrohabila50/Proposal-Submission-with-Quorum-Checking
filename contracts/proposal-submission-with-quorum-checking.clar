@@ -495,4 +495,12 @@
 (define-read-only (get-proposal-timelock (proposal-id uint))
   (map-get? proposal-timelocks proposal-id))
 
+(define-private (batch-vote-step (entry {proposal-id: uint, vote-for: bool}) (result (response bool uint)))
+  (match result
+    previous-success (vote-on-proposal (get proposal-id entry) (get vote-for entry))
+    previous-error result))
+
+(define-public (batch-vote (vote-batch (list 20 {proposal-id: uint, vote-for: bool})))
+  (fold batch-vote-step vote-batch (ok true)))
+
 (map-set member-voting-power contract-owner u10000)
